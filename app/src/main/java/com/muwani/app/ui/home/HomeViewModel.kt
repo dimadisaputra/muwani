@@ -2,6 +2,7 @@ package com.muwani.app.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.muwani.app.data.AccountBalance
 import com.muwani.app.data.AppContainer
 import com.muwani.app.data.AppSettings
 import com.muwani.app.data.TxType
@@ -27,6 +28,8 @@ data class HomeState(
     val income: Long = 0,
     val expense: Long = 0,
     val days: List<DayGroup> = emptyList(),
+    val accounts: List<AccountBalance> = emptyList(),
+    val debt: Long = 0,
     val currency: String = AppSettings().currencyCode,
     val loading: Boolean = true,
 )
@@ -44,7 +47,13 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         c.txns.observeRange(start, end)
     }
 
-    val state: StateFlow<HomeState> = combine(month, monthTxns, c.txns.observeBalance(), c.settings.settings) { m, list, bal, s ->
+    val state: StateFlow<HomeState> = combine(
+        month,
+        monthTxns,
+        c.txns.observeBalance(),
+        c.accounts.observeBalances(),
+        c.settings.settings,
+    ) { m, list, bal, accounts, s ->
         val zone = ZoneId.systemDefault()
         val days = list.groupBy { java.time.Instant.ofEpochMilli(it.txn.timestamp).atZone(zone).toLocalDate() }
             .map { (d, items) -> DayGroup(d, items, items.sumOf { it.signedAmount }) }
@@ -54,6 +63,8 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
             income = list.filter { it.txn.type == TxType.INCOME }.sumOf { it.txn.amount },
             expense = list.filter { it.txn.type == TxType.EXPENSE }.sumOf { it.txn.amount },
             days = days,
+            accounts = accounts,
+            debt = accounts.sumOf { it.debt },
             currency = s.currencyCode,
             loading = false,
         )

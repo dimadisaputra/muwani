@@ -27,6 +27,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.muwani.app.data.AccountBalance
 import com.muwani.app.ui.appViewModel
 import com.muwani.app.ui.components.DayHeaderFormat
 import com.muwani.app.ui.components.MoneyFormatter
@@ -101,6 +103,11 @@ fun HomeScreen(onAdd: () -> Unit, onOpen: (Long) -> Unit) {
         ) {
             item(key = "summary") {
                 SummaryCard(state, money, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+            if (state.accounts.isNotEmpty()) {
+                item(key = "accounts") {
+                    AccountsCard(state.accounts, state.debt, money, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                }
             }
             item(key = "month") {
                 MonthSwitcher(state.month, vm::setMonth, Modifier.padding(horizontal = 4.dp))
@@ -157,6 +164,46 @@ private fun SummaryCard(state: HomeState, money: MoneyFormatter, modifier: Modif
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Stat("Income", state.income, money, Icons.Rounded.ArrowDownward, LocalMoneyColors.current.income, Modifier.weight(1f))
                 Stat("Expense", state.expense, money, Icons.Rounded.ArrowUpward, LocalMoneyColors.current.expense, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountsCard(
+    accounts: List<AccountBalance>,
+    debt: Long,
+    money: MoneyFormatter,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            accounts.forEach { b ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(b.account.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        text = if (b.account.isLiability) "Debt " + money.format(b.debt) else money.format(b.balance),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = if (b.account.isLiability) LocalMoneyColors.current.expense else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (debt > 0) {
+                HorizontalDivider(Modifier.padding(top = 4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Total debt", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        money.format(debt),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = LocalMoneyColors.current.expense,
+                    )
+                }
             }
         }
     }

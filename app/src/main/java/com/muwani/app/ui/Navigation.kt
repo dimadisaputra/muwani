@@ -35,6 +35,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.muwani.app.data.TxType
+import com.muwani.app.ui.accounts.AccountsScreen
 import com.muwani.app.ui.categories.CategoriesScreen
 import com.muwani.app.ui.edit.EditScreen
 import com.muwani.app.ui.home.HomeScreen
@@ -52,6 +53,7 @@ private enum class Tab(val route: String, val label: String, val selected: Image
 private object Routes {
     const val EDIT = "edit?id={id}"
     const val CATEGORIES = "categories"
+    const val ACCOUNTS = "accounts"
     const val CATEGORY = "category?id={id}&month={month}&type={type}"
     fun edit(id: Long = 0) = "edit?id=$id"
     fun category(categoryId: Long, month: YearMonth, type: TxType) =
@@ -122,7 +124,12 @@ fun MuwaniNavHost(nav: NavHostController = rememberNavController()) {
             ) {
                 CategoryTxnsScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(Routes.edit(it)) })
             }
-            composable(Tab.Settings.route) { SettingsScreen(onCategories = { nav.navigate(Routes.CATEGORIES) }) }
+            composable(Tab.Settings.route) {
+                SettingsScreen(
+                    onCategories = { nav.navigate(Routes.CATEGORIES) },
+                    onAccounts = { nav.navigate(Routes.ACCOUNTS) },
+                )
+            }
             composable(
                 Routes.EDIT,
                 arguments = listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L }),
@@ -132,6 +139,7 @@ fun MuwaniNavHost(nav: NavHostController = rememberNavController()) {
                 EditScreen(onClose = { nav.popBackStack() }, onManageCategories = { nav.navigate(Routes.CATEGORIES) })
             }
             composable(Routes.CATEGORIES) { CategoriesScreen(onBack = { nav.popBackStack() }) }
+            composable(Routes.ACCOUNTS) { AccountsScreen(onBack = { nav.popBackStack() }) }
         }
     }
 }

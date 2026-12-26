@@ -7,10 +7,12 @@ A simple, offline money tracker for Android. Built with Kotlin, Jetpack Compose 
 | ![](app/screenshots/1_home.png) | ![](app/screenshots/2_insights.png) | ![](app/screenshots/3_add.png) | ![](app/screenshots/5_home_dark.png) |
 
 ## Features
-- **Fast entry:** the amount field is focused right away and adds thousands separators as you type. Pick a category, then save.
-- **Home:** total balance, this month's income and expenses, and transactions grouped by day. Swipe left to delete, with undo.
+- **Fast entry:** the amount field is focused right away and adds thousands separators as you type. Pick a category, then save. Add a quantity and the amount becomes the unit price, with the total shown live.
+- **Home:** total balance, this month's income and expenses, and transactions grouped by day. Swipe left to delete, with undo. A card below shows each account's balance and your total debt.
 - **Insights:** a donut chart and per-category breakdown for each month, for expenses or income. Tap a category to see the transactions behind it.
-- **Categories:** add, rename, recolor or change the icon. If you delete a category, its transactions become "Uncategorized"; nothing else is deleted.
+- **Categories:** add, rename, recolor or change the icon, and move them up or down so the ones you use sit first. If you delete a category, its transactions become "Uncategorized"; nothing else is deleted.
+- **Accounts:** cash, bank, credit card and pay later, each with its own balance. Expenses on a card raise its debt, and deleting an account leaves its transactions in place, unassigned.
+- **Dates and times:** pick the day, and the hour and minute when you need them.
 - **Settings:** currency (any ISO currency), light/dark/system theme, Material You dynamic color on Android 12 and up.
 - **Backup:** export and import JSON. Import shows a preview and asks you to confirm before it replaces your data. You can also export CSV for spreadsheets.
 

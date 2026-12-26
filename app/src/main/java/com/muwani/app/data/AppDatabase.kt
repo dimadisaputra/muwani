@@ -9,15 +9,16 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Category::class, Txn::class], version = 3, exportSchema = true)
+@Database(entities = [Category::class, Txn::class, Account::class], version = 4, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun txnDao(): TxnDao
     abstract fun categoryDao(): CategoryDao
+    abstract fun accountDao(): AccountDao
 
     companion object {
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "muwani.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .addCallback(SeedCallback)
                 .build()
     }
@@ -34,6 +35,7 @@ abstract class AppDatabase : RoomDatabase() {
                 }
                 db.insert("categories", SQLiteDatabase.CONFLICT_NONE, values)
             }
+            db.execSQL(DEFAULT_ACCOUNT_INSERT)
         }
     }
 }
@@ -52,6 +54,42 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         db.execSQL("ALTER TABLE transactions ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1")
     }
 }
+
+/** Adds payment accounts; every existing transaction lands on the default Cash account. */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(ACCOUNTS_CREATE)
+        db.execSQL(DEFAULT_ACCOUNT_INSERT)
+        // accountId is nullable with a foreign key, so SQLite cannot ALTER it in; rebuild the table.
+        db.execSQL("ALTER TABLE transactions RENAME TO transactions_old")
+        db.execSQL(TRANSACTIONS_CREATE)
+        db.execSQL(
+            "INSERT INTO transactions (id, amount, type, categoryId, note, timestamp, quantity, accountId) " +
+                "SELECT id, amount, type, categoryId, note, timestamp, quantity, 1 FROM transactions_old",
+        )
+        db.execSQL("DROP TABLE transactions_old")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_categoryId` ON `transactions` (`categoryId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_timestamp` ON `transactions` (`timestamp`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_accountId` ON `transactions` (`accountId`)")
+    }
+}
+
+/** Copied verbatim from schemas/…AppDatabase/4.json. */
+internal const val ACCOUNTS_CREATE =
+    "CREATE TABLE IF NOT EXISTS `accounts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+        "`kind` TEXT NOT NULL, `openingBalance` INTEGER NOT NULL, `creditLimit` INTEGER, `dueDay` INTEGER)"
+
+internal const val TRANSACTIONS_CREATE =
+    "CREATE TABLE IF NOT EXISTS `transactions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `amount` INTEGER NOT NULL, " +
+        "`type` TEXT NOT NULL, `categoryId` INTEGER, `note` TEXT NOT NULL, `timestamp` INTEGER NOT NULL, `quantity` INTEGER NOT NULL, " +
+        "`accountId` INTEGER, FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , " +
+        "FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )"
+
+internal const val DEFAULT_ACCOUNT_INSERT =
+    "INSERT INTO accounts (id, name, kind, openingBalance, creditLimit, dueDay) VALUES (1, 'Cash', 'CASH', 0, NULL, NULL)"
+
+/** The account every transaction lands on until the user makes another. */
+val DefaultAccount = Account(id = 1, name = "Cash", kind = AccountKind.CASH)
 
 object DefaultCategories {
     val all = listOf(

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -86,6 +88,7 @@ fun EditScreen(onClose: () -> Unit, onManageCategories: () -> Unit) {
     val vm = appViewModel { c, h -> EditViewModel(c, h) }
     val form by vm.form.collectAsStateWithLifecycle()
     val allCategories by vm.categories.collectAsStateWithLifecycle()
+    val allAccounts by vm.accounts.collectAsStateWithLifecycle()
     val currency by vm.currency.collectAsStateWithLifecycle()
     val money = rememberMoneyFormatter(currency)
     val categories = allCategories.filter { it.type == form.type }
@@ -238,6 +241,21 @@ fun EditScreen(onClose: () -> Unit, onManageCategories: () -> Unit) {
                     label = { Text("Manage") },
                     leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 )
+            }
+
+            if (allAccounts.isNotEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                Text("Account", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(allAccounts, key = { it.id }) { acc ->
+                        FilterChip(
+                            selected = form.accountId == acc.id,
+                            onClick = { vm.setAccount(acc.id) },
+                            label = { Text(acc.name) },
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(16.dp))

@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Download
@@ -66,7 +67,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onCategories: () -> Unit) {
+fun SettingsScreen(onCategories: () -> Unit, onAccounts: () -> Unit) {
     val vm = appViewModel { c, _ -> SettingsViewModel(c) }
     val settings by vm.settings.collectAsStateWithLifecycle()
     val pending by vm.pendingImport.collectAsStateWithLifecycle()
@@ -106,6 +107,7 @@ fun SettingsScreen(onCategories: () -> Unit) {
                 showCurrency = true
             }
             Item(Icons.Rounded.Category, "Categories", "Add, rename or recolor", onCategories)
+            Item(Icons.Rounded.AccountBalanceWallet, "Accounts", "Cash, bank, cards and their balances", onAccounts)
 
             Section("Appearance")
             Item(Icons.Rounded.DarkMode, "Theme", themeLabel(settings.themeMode)) { showTheme = true }

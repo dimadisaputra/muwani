@@ -3,6 +3,7 @@ package com.muwani.app.ui.edit
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.muwani.app.data.Account
 import com.muwani.app.data.AppContainer
 import com.muwani.app.data.AppSettings
 import com.muwani.app.data.Category
@@ -30,6 +31,7 @@ data class EditForm(
     val amountRaw: String = "",
     val qtyRaw: String = "1",
     val categoryId: Long? = null,
+    val accountId: Long? = null,
     val note: String = "",
     val date: LocalDate = LocalDate.now(),
     val time: LocalTime? = null,
@@ -51,6 +53,9 @@ class EditViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
     val categories: StateFlow<List<Category>> = c.categories.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val accounts: StateFlow<List<Account>> = c.accounts.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val currency: StateFlow<String> = c.settings.settings.map { it.currencyCode }
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings().currencyCode)
 
@@ -66,6 +71,7 @@ class EditViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
                     amountRaw = money.toRaw(existing.amount / existing.quantity.coerceAtLeast(1)),
                     qtyRaw = existing.quantity.toString(),
                     categoryId = existing.categoryId,
+                    accountId = existing.accountId,
                     note = existing.note,
                     date = dt.toLocalDate(),
                     time = dt.toLocalTime(),
@@ -73,7 +79,7 @@ class EditViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
                 )
             } else {
                 val first = c.categories.all().firstOrNull { it.type == TxType.EXPENSE }
-                _form.update { it.copy(id = 0, categoryId = first?.id, loaded = true) }
+                _form.update { it.copy(id = 0, categoryId = first?.id, accountId = c.accounts.all().firstOrNull()?.id, loaded = true) }
             }
         }
     }
@@ -90,6 +96,7 @@ class EditViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
     fun setQty(raw: String) = _form.update { it.copy(qtyRaw = raw.filter { ch -> ch.isDigit() }.take(4).trimStart('0')) }
 
     fun setCategory(id: Long) = _form.update { it.copy(categoryId = id) }
+    fun setAccount(id: Long) = _form.update { it.copy(accountId = id) }
     fun setNote(note: String) = _form.update { it.copy(note = note) }
     fun setDate(date: LocalDate) = _form.update { it.copy(date = date) }
     fun setTime(time: LocalTime) = _form.update { it.copy(time = time) }
@@ -114,6 +121,7 @@ class EditViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
                     note = f.note.trim(),
                     timestamp = ts,
                     quantity = qty,
+                    accountId = f.accountId,
                 ),
             )
             onDone()

@@ -51,6 +51,33 @@ interface TxnDao {
 }
 
 @Dao
+interface AccountDao {
+    @Query("SELECT * FROM accounts ORDER BY kind ASC, id ASC")
+    fun observeAll(): Flow<List<Account>>
+
+    @Query("SELECT accounts.*, COALESCE(SUM(CASE WHEN t.type = 'INCOME' THEN t.amount ELSE -t.amount END), 0) AS net FROM accounts LEFT JOIN transactions t ON t.accountId = accounts.id GROUP BY accounts.id ORDER BY accounts.kind ASC, accounts.id ASC")
+    fun observeBalances(): Flow<List<AccountBalance>>
+
+    @Query("SELECT * FROM accounts ORDER BY kind ASC, id ASC")
+    suspend fun all(): List<Account>
+
+    @Query("SELECT * FROM accounts WHERE id = :id")
+    suspend fun get(id: Long): Account?
+
+    @Upsert
+    suspend fun upsert(account: Account)
+
+    @Delete
+    suspend fun delete(account: Account)
+
+    @Insert
+    suspend fun insertAll(items: List<Account>)
+
+    @Query("DELETE FROM accounts")
+    suspend fun clear()
+}
+
+@Dao
 interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY type ASC, position ASC")
     fun observeAll(): Flow<List<Category>>
