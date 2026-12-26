@@ -3,6 +3,7 @@ package com.muwani.app.ui.stats
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.muwani.app.data.Category
 import com.muwani.app.data.TxType
 import com.muwani.app.ui.appViewModel
 import com.muwani.app.ui.components.CategoryAvatar
@@ -48,11 +50,12 @@ import com.muwani.app.ui.components.MoneyFormatter
 import com.muwani.app.ui.components.MonthSwitcher
 import com.muwani.app.ui.components.UncategorizedColor
 import com.muwani.app.ui.components.rememberMoneyFormatter
+import java.time.YearMonth
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen() {
+fun StatsScreen(onOpenCategory: (Category?, YearMonth, TxType) -> Unit) {
     val vm = appViewModel { c, _ -> StatsViewModel(c) }
     val state by vm.state.collectAsStateWithLifecycle()
     val money = rememberMoneyFormatter(state.currency)
@@ -93,7 +96,9 @@ fun StatsScreen() {
                     )
                 }
             }
-            items(state.slices, key = { it.category?.id ?: -1L }) { slice -> SliceRow(slice, money) }
+            items(state.slices, key = { it.category?.id ?: -1L }) { slice ->
+                SliceRow(slice, money, onClick = { onOpenCategory(slice.category, state.month, state.type) })
+            }
         }
     }
 }
@@ -156,11 +161,12 @@ private fun Donut(state: StatsState, money: MoneyFormatter) {
 }
 
 @Composable
-private fun SliceRow(slice: Slice, money: MoneyFormatter) {
+private fun SliceRow(slice: Slice, money: MoneyFormatter, onClick: () -> Unit) {
     val color = slice.category?.let { Color(it.color) } ?: UncategorizedColor
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

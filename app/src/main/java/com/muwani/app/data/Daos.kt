@@ -14,6 +14,15 @@ interface TxnDao {
     @Query("SELECT * FROM transactions WHERE timestamp >= :start AND timestamp < :end ORDER BY timestamp DESC, id DESC")
     fun observeRange(start: Long, end: Long): Flow<List<TxnWithCategory>>
 
+    /** One category's transactions in a range, or the uncategorized ones when [categoryId] is null. */
+    @Transaction
+    @Query(
+        "SELECT * FROM transactions WHERE timestamp >= :start AND timestamp < :end AND type = :type " +
+            "AND ((:categoryId IS NULL AND categoryId IS NULL) OR categoryId = :categoryId) " +
+            "ORDER BY timestamp DESC, id DESC",
+    )
+    fun observeRangeForCategory(start: Long, end: Long, type: TxType, categoryId: Long?): Flow<List<TxnWithCategory>>
+
     @Query("SELECT COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amount ELSE -amount END), 0) FROM transactions")
     fun observeBalance(): Flow<Long>
 
@@ -47,6 +56,9 @@ interface CategoryDao {
 
     @Query("SELECT * FROM categories ORDER BY id ASC")
     suspend fun all(): List<Category>
+
+    @Query("SELECT * FROM categories WHERE id = :id")
+    suspend fun get(id: Long): Category?
 
     @Upsert
     suspend fun upsert(category: Category)

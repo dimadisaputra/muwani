@@ -34,11 +34,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.muwani.app.data.TxType
 import com.muwani.app.ui.categories.CategoriesScreen
 import com.muwani.app.ui.edit.EditScreen
 import com.muwani.app.ui.home.HomeScreen
 import com.muwani.app.ui.settings.SettingsScreen
+import com.muwani.app.ui.stats.CategoryTxnsScreen
 import com.muwani.app.ui.stats.StatsScreen
+import java.time.YearMonth
 
 private enum class Tab(val route: String, val label: String, val selected: ImageVector, val unselected: ImageVector) {
     Home("home", "Home", Icons.Rounded.Home, Icons.Outlined.Home),
@@ -49,7 +52,10 @@ private enum class Tab(val route: String, val label: String, val selected: Image
 private object Routes {
     const val EDIT = "edit?id={id}"
     const val CATEGORIES = "categories"
+    const val CATEGORY = "category?id={id}&month={month}&type={type}"
     fun edit(id: Long = 0) = "edit?id=$id"
+    fun category(categoryId: Long, month: YearMonth, type: TxType) =
+        "category?id=$categoryId&month=$month&type=${type.name}"
 }
 
 @Composable
@@ -99,7 +105,23 @@ fun MuwaniNavHost(nav: NavHostController = rememberNavController()) {
             composable(Tab.Home.route) {
                 HomeScreen(onAdd = { nav.navigate(Routes.edit()) }, onOpen = { nav.navigate(Routes.edit(it)) })
             }
-            composable(Tab.Stats.route) { StatsScreen() }
+            composable(Tab.Stats.route) {
+                StatsScreen(onOpenCategory = { category, month, type ->
+                    nav.navigate(Routes.category(category?.id ?: 0L, month, type))
+                })
+            }
+            composable(
+                Routes.CATEGORY,
+                arguments = listOf(
+                    navArgument("id") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("month") { type = NavType.StringType; defaultValue = YearMonth.now().toString() },
+                    navArgument("type") { type = NavType.StringType; defaultValue = TxType.EXPENSE.name },
+                ),
+                enterTransition = { slideInVertically(tween(300)) { it / 4 } + fadeIn(tween(300)) },
+                popExitTransition = { slideOutVertically(tween(250)) { it / 4 } + fadeOut(tween(250)) },
+            ) {
+                CategoryTxnsScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(Routes.edit(it)) })
+            }
             composable(Tab.Settings.route) { SettingsScreen(onCategories = { nav.navigate(Routes.CATEGORIES) }) }
             composable(
                 Routes.EDIT,

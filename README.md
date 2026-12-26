@@ -9,7 +9,7 @@ A simple, offline money tracker for Android. Built with Kotlin, Jetpack Compose 
 ## Features
 - **Fast entry:** the amount field is focused right away and adds thousands separators as you type. Pick a category, then save.
 - **Home:** total balance, this month's income and expenses, and transactions grouped by day. Swipe left to delete, with undo.
-- **Insights:** a donut chart and per-category breakdown for each month, for expenses or income.
+- **Insights:** a donut chart and per-category breakdown for each month, for expenses or income. Tap a category to see the transactions behind it.
 - **Categories:** add, rename, recolor or change the icon. If you delete a category, its transactions become "Uncategorized"; nothing else is deleted.
 - **Settings:** currency (any ISO currency), light/dark/system theme, Material You dynamic color on Android 12 and up.
 - **Backup:** export and import JSON. Import shows a preview and asks you to confirm before it replaces your data. You can also export CSV for spreadsheets.
