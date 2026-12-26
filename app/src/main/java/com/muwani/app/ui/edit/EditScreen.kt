@@ -43,8 +43,10 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +76,7 @@ import com.muwani.app.ui.components.rememberMoneyFormatter
 import com.muwani.app.ui.theme.LocalMoneyColors
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
@@ -87,6 +90,7 @@ fun EditScreen(onClose: () -> Unit, onManageCategories: () -> Unit) {
     val money = rememberMoneyFormatter(currency)
     val categories = allCategories.filter { it.type == form.type }
     var showDate by rememberSaveable { mutableStateOf(false) }
+    var showTime by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -218,7 +222,7 @@ fun EditScreen(onClose: () -> Unit, onManageCategories: () -> Unit) {
             HorizontalDivider()
             Spacer(Modifier.height(8.dp))
 
-            DateRow(form.date) { showDate = true }
+            DateRow(form.date, form.time, onPickDate = { showDate = true }, onPickTime = { showTime = true })
 
             OutlinedTextField(
                 value = form.note,
@@ -253,6 +257,10 @@ fun EditScreen(onClose: () -> Unit, onManageCategories: () -> Unit) {
         ) { DatePicker(state = pickerState) }
     }
 
+    if (showTime) {
+        TimeDialog(form.time, onDismiss = { showTime = false }, onConfirm = { vm.setTime(it) })
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -267,16 +275,44 @@ fun EditScreen(onClose: () -> Unit, onManageCategories: () -> Unit) {
 }
 
 @Composable
-private fun DateRow(date: LocalDate, onClick: () -> Unit) {
+private fun DateRow(date: LocalDate, time: LocalTime?, onPickDate: () -> Unit, onPickTime: () -> Unit) {
     val today = LocalDate.now()
     val label = when (date) {
         today -> "Today"
         today.minusDays(1) -> "Yesterday"
         else -> date.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy"))
     }
-    TextButton(onClick = onClick, modifier = Modifier.padding(vertical = 4.dp)) {
-        Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onPickDate, modifier = Modifier.padding(vertical = 4.dp)) {
+            Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+        }
+        TextButton(onClick = onPickTime) {
+            Text(
+                time?.let { "· ${it.format(DateTimeFormatter.ofPattern("HH:mm"))}" } ?: "Add time",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeDialog(initial: LocalTime?, onDismiss: () -> Unit, onConfirm: (LocalTime) -> Unit) {
+    val now = LocalTime.now()
+    val state = rememberTimePickerState(
+        initialHour = initial?.hour ?: now.hour,
+        initialMinute = initial?.minute ?: now.minute,
+        is24Hour = true,
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Time") },
+        text = { TimeInput(state = state) },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(LocalTime.of(state.hour, state.minute)); onDismiss() }) { Text("OK") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

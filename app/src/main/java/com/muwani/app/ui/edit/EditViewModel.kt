@@ -83,6 +83,7 @@ class EditViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
     fun setCategory(id: Long) = _form.update { it.copy(categoryId = id) }
     fun setNote(note: String) = _form.update { it.copy(note = note) }
     fun setDate(date: LocalDate) = _form.update { it.copy(date = date) }
+    fun setTime(time: LocalTime) = _form.update { it.copy(time = time) }
 
     fun save(onDone: () -> Unit) {
         val f = _form.value
