@@ -7,7 +7,18 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 
-enum class TxType { EXPENSE, INCOME }
+enum class TxType {
+    EXPENSE,
+    INCOME,
+
+    /** Paying a card's debt: money moves from [Txn.accountId] to [Txn.toAccountId]. Neither spending nor income. */
+    TRANSFER;
+
+    companion object {
+        /** The types a user picks and categories belong to. */
+        val categorized = listOf(EXPENSE, INCOME)
+    }
+}
 
 enum class AccountKind { CASH, BANK, CREDIT_CARD, PAYLATER }
 
@@ -60,8 +71,14 @@ data class Account(
             childColumns = ["accountId"],
             onDelete = ForeignKey.SET_NULL,
         ),
+        ForeignKey(
+            entity = Account::class,
+            parentColumns = ["id"],
+            childColumns = ["toAccountId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
     ],
-    indices = [Index("categoryId"), Index("timestamp"), Index("accountId")],
+    indices = [Index("categoryId"), Index("timestamp"), Index("accountId"), Index("toAccountId")],
 )
 data class Txn(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -74,17 +91,35 @@ data class Txn(
     /** How many units this covers; [amount] is already the total, so unit price is amount / quantity. */
     val quantity: Int = 1,
     val accountId: Long? = null,
+    /** The card being paid; only set for [TxType.TRANSFER]. */
+    val toAccountId: Long? = null,
 )
 
 data class TxnWithCategory(
     @Embedded val txn: Txn,
     @Relation(parentColumn = "categoryId", entityColumn = "id")
     val category: Category?,
+    @Relation(parentColumn = "accountId", entityColumn = "id")
+    val account: Account? = null,
+    @Relation(parentColumn = "toAccountId", entityColumn = "id")
+    val toAccount: Account? = null,
 ) {
-    val signedAmount: Long get() = if (txn.type == TxType.INCOME) txn.amount else -txn.amount
+    /**
+     * Effect on one account's balance, or on overall income minus expense when [accountId] is null.
+     * A transfer nets to zero overall.
+     */
+    fun signedFor(accountId: Long?): Long = when (txn.type) {
+        TxType.INCOME -> txn.amount
+        TxType.EXPENSE -> -txn.amount
+        TxType.TRANSFER -> when (accountId) {
+            null -> 0
+            txn.toAccountId -> txn.amount
+            else -> -txn.amount
+        }
+    }
 }
 
-/** An account plus its net flow (income minus expense) over every assigned transaction. */
+/** An account plus its net flow (income minus expense, plus transfers in, minus transfers out). */
 data class AccountBalance(@Embedded val account: Account, val net: Long) {
     /**
      * Display amount in hundredths: assets grow with [net], liabilities shrink. Never negative —

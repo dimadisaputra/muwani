@@ -1,10 +1,7 @@
 package com.muwani.app.ui.accounts
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,12 +16,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -42,6 +45,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -57,13 +62,15 @@ import com.muwani.app.ui.components.AmountInput
 import com.muwani.app.ui.components.GroupingTransformation
 import com.muwani.app.ui.components.MoneyFormatter
 import com.muwani.app.ui.components.rememberMoneyFormatter
+import com.muwani.app.ui.theme.LocalMoneyColors
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class AccountsViewModel(private val c: AppContainer) : ViewModel() {
-    val balances = c.accounts.observeBalances().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** Null until loaded, so the empty state doesn't flash. */
+    val balances = c.accounts.observeBalances().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val currency = c.settings.settings.map { it.currencyCode }
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings().currencyCode)
@@ -72,12 +79,20 @@ class AccountsViewModel(private val c: AppContainer) : ViewModel() {
     fun delete(account: Account) = viewModelScope.launch { c.accounts.delete(account) }
 }
 
-private fun AccountKind.label() = when (this) {
+internal fun AccountKind.label() = when (this) {
     AccountKind.CASH -> "Cash"
     AccountKind.BANK -> "Bank"
     AccountKind.CREDIT_CARD -> "Credit card"
     AccountKind.PAYLATER -> "Pay later"
 }
+
+internal val AccountKind.iconVector: ImageVector
+    get() = when (this) {
+        AccountKind.CASH -> Icons.Rounded.Payments
+        AccountKind.BANK -> Icons.Rounded.AccountBalance
+        AccountKind.CREDIT_CARD -> Icons.Rounded.CreditCard
+        AccountKind.PAYLATER -> Icons.Rounded.Schedule
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,26 +116,45 @@ fun AccountsScreen(onBack: () -> Unit) {
             }
         },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp, top = padding.calculateTopPadding())) {
-            items(balances, key = { it.account.id }) { b ->
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding(),
+                bottom = padding.calculateBottomPadding() + 88.dp,
+            ),
+        ) {
+            if (balances?.isEmpty() == true) {
+                item {
+                    Text(
+                        "No accounts yet. Tap + to add one.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+            items(balances.orEmpty(), key = { it.account.id }) { b ->
+                val debt = b.account.isLiability
                 ListItem(
                     modifier = Modifier.clickable { editing = b.account },
+                    leadingContent = { Icon(b.account.kind.iconVector, contentDescription = null) },
                     headlineContent = { Text(b.account.name) },
                     supportingContent = { Text(b.account.subtitle(money)) },
                     trailingContent = {
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                money.format(b.balance),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (b.account.isLiability) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                if (b.balance < 0) "−" + money.format(-b.balance) else money.format(b.balance),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (debt) LocalMoneyColors.current.expense else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
                             )
-                            if (b.account.isLiability) {
+                            if (debt) {
                                 Text("Debt", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     },
                 )
-                HorizontalDivider()
             }
         }
     }
@@ -145,7 +179,6 @@ private fun Account.subtitle(money: MoneyFormatter): String {
     return parts.joinToString(" · ")
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccountDialog(
     initial: Account,
@@ -188,15 +221,7 @@ private fun AccountDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AccountKind.entries.forEach { k ->
-                        FilterChip(
-                            selected = kind == k,
-                            onClick = { kindName = k.name },
-                            label = { Text(k.label()) },
-                        )
-                    }
-                }
+                KindField(kind, onPick = { kindName = it.name })
                 Spacer(Modifier.height(12.dp))
                 MoneyField(
                     value = openingRaw,
@@ -251,6 +276,36 @@ private fun AccountDialog(
             }
         },
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KindField(kind: AccountKind, onPick: (AccountKind) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = kind.label(),
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Type") },
+            leadingIcon = { Icon(kind.iconVector, contentDescription = null) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            AccountKind.entries.forEach { k ->
+                DropdownMenuItem(
+                    text = { Text(k.label()) },
+                    leadingIcon = { Icon(k.iconVector, contentDescription = null) },
+                    onClick = { onPick(k); expanded = false },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                )
+            }
+        }
+    }
 }
 
 @Composable

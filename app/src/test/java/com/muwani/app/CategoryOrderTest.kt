@@ -11,6 +11,7 @@ import com.muwani.app.data.DefaultCategories
 import com.muwani.app.data.MIGRATION_1_2
 import com.muwani.app.data.MIGRATION_2_3
 import com.muwani.app.data.MIGRATION_3_4
+import com.muwani.app.data.MIGRATION_4_5
 import com.muwani.app.data.TxType
 import com.muwani.app.ui.categories.CategoriesViewModel
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Category position: the 1 -> 2 migration and the up/down reorder. */
+/** Category position: the 1 -> 2 migration, reordering, and where new ones land. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class CategoryOrderTest {
@@ -72,7 +73,7 @@ class CategoryOrderTest {
         }
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, "migration-v1.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
         try {
             val byId = db.categoryDao().all()
@@ -87,7 +88,7 @@ class CategoryOrderTest {
         }
     }
 
-    @Test fun move_down_swaps_neighbours_and_renumbers() = runBlocking {
+    @Test fun reorder_renumbers_and_new_category_goes_last() = runBlocking {
         val container = ApplicationProvider.getApplicationContext<MuwaniApp>().container
         val vm = CategoriesViewModel(container)
         val watcher = launch { vm.categories.collect {} }
@@ -96,13 +97,19 @@ class CategoryOrderTest {
             await { vm.categories.value.count { it.type == TxType.EXPENSE } == expected }
 
             val before = vm.categories.value.filter { it.type == TxType.EXPENSE }
-            vm.moveDown(before[0])
+            val wanted = before.drop(1) + before.first()
+            vm.reorder(wanted)
             await { vm.categories.value.filter { it.type == TxType.EXPENSE }.firstOrNull()?.id == before[1].id }
 
             val after = vm.categories.value.filter { it.type == TxType.EXPENSE }
-            assertEquals(before[0].id, after[1].id)
-            assertEquals(before[1].id, after[0].id)
+            assertEquals(wanted.map { it.id }, after.map { it.id })
             assertEquals((0 until after.size).toList(), after.map(Category::position))
+
+            vm.save(Category(name = "Newest", type = TxType.EXPENSE, icon = "more", color = 0xFF000000))
+            await { vm.categories.value.any { it.name == "Newest" } }
+            val last = vm.categories.value.last { it.type == TxType.EXPENSE }
+            assertEquals("Newest", last.name)
+            assertEquals(after.size, last.position)
         } finally {
             watcher.cancel()
         }

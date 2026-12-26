@@ -7,6 +7,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import com.muwani.app.data.Account
+import com.muwani.app.data.AccountKind
 import com.muwani.app.data.TxType
 import com.muwani.app.data.Txn
 import kotlinx.coroutines.runBlocking
@@ -21,7 +23,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
-/** Tapping a category row in Insights opens that category's transactions for the month. */
+/** Tapping a category row in Insights, or an account card on Home, opens just its transactions. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = RobolectricDeviceQualifiers.Pixel7)
@@ -64,6 +66,23 @@ class CategoryDrilldownTest {
         compose.onNodeWithText("$35.00").assertExists()
         compose.onNodeWithText("Commute").assertDoesNotExist()
         compose.onNodeWithText("Mystery cash").assertDoesNotExist()
+    }
+
+    @Test fun account_card_opens_that_accounts_whole_history() {
+        runBlocking {
+            c.accounts.upsert(Account(name = "Savings", kind = AccountKind.BANK, openingBalance = 10_000))
+            val id = c.accounts.all().first { it.name == "Savings" }.id
+            val lastYear = System.currentTimeMillis() - 400L * 24 * 3600 * 1000
+            c.txns.upsert(Txn(amount = 1500, type = TxType.EXPENSE, categoryId = null, note = "Old rent", timestamp = lastYear, accountId = id))
+        }
+        launch()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Savings").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Savings").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Old rent").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithText("Bank · Balance").assertExists()
+        compose.onNodeWithText("$85.00").assertExists()
+        compose.onNodeWithText("Commute").assertDoesNotExist()
     }
 
     @Test fun uncategorized_row_opens_uncategorized_transactions() {

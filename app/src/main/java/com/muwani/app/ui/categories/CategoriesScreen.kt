@@ -1,5 +1,6 @@
 package com.muwani.app.ui.categories
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,14 +20,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -42,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,7 +53,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
@@ -65,24 +75,28 @@ import com.muwani.app.ui.components.CategoryIcons
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 class CategoriesViewModel(private val c: AppContainer) : ViewModel() {
     val categories = c.categories.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    fun save(cat: Category) = viewModelScope.launch { c.categories.upsert(cat) }
-    fun delete(cat: Category) = viewModelScope.launch { c.categories.delete(cat) }
-    fun moveUp(cat: Category) = move(cat, -1)
-    fun moveDown(cat: Category) = move(cat, +1)
 
-    /** Swaps [cat] with its neighbour inside its own type, then renumbers that type 0..n-1. */
-    private fun move(cat: Category, delta: Int) {
-        val list = categories.value.filter { it.type == cat.type }
-        val i = list.indexOfFirst { it.id == cat.id }
-        val j = i + delta
-        if (i < 0 || j !in list.indices) return
-        val next = list.toMutableList().apply { set(i, list[j]); set(j, list[i]) }
-        viewModelScope.launch { c.categories.updateAll(next.mapIndexed { idx, it -> it.copy(position = idx) }) }
+    /** New categories go to the end of their type. */
+    fun save(cat: Category) = viewModelScope.launch {
+        val position = if (cat.id != 0L) cat.position
+        else c.categories.all().filter { it.type == cat.type }.maxOfOrNull { it.position + 1 } ?: 0
+        c.categories.upsert(cat.copy(position = position))
+    }
+
+    fun delete(cat: Category) = viewModelScope.launch { c.categories.delete(cat) }
+
+    /** Persists [ordered], all the categories of one type, as positions 0..n-1. */
+    fun reorder(ordered: List<Category>) = viewModelScope.launch {
+        c.categories.updateAll(ordered.mapIndexed { i, cat -> cat.copy(position = i) })
     }
 }
+
+private fun <T> List<T>.moved(from: Int, to: Int) = toMutableList().apply { add(to, removeAt(from)) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,6 +106,15 @@ fun CategoriesScreen(onBack: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
     val type = if (tab == 0) TxType.EXPENSE else TxType.INCOME
     var editing by remember { mutableStateOf<Category?>(null) }
+
+    // Order while dragging; kept after the drop until the database emits, so the row doesn't jump back.
+    var dragOrder by remember(type) { mutableStateOf<List<Category>?>(null) }
+    val shown = dragOrder ?: all.filter { it.type == type }
+    val listState = rememberLazyListState()
+    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+        dragOrder = (dragOrder ?: all.filter { it.type == type }).moved(from.index, to.index)
+    }
+    LaunchedEffect(all) { if (!reorderState.isAnyItemDragging) dragOrder = null }
 
     Scaffold(
         topBar = {
@@ -111,24 +134,38 @@ fun CategoriesScreen(onBack: () -> Unit) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Expense") })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Income") })
             }
-            val shown = all.filter { it.type == type }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
                 itemsIndexed(shown, key = { _, c -> c.id }) { index, cat ->
-                    ListItem(
-                        modifier = Modifier.clickable { editing = cat },
-                        leadingContent = { CategoryAvatar(cat) },
-                        headlineContent = { Text(cat.name) },
-                        trailingContent = {
-                            Row {
-                                IconButton(onClick = { vm.moveUp(cat) }, enabled = index > 0) {
-                                    Icon(Icons.Rounded.KeyboardArrowUp, "Move up")
-                                }
-                                IconButton(onClick = { vm.moveDown(cat) }, enabled = index < shown.lastIndex) {
-                                    Icon(Icons.Rounded.KeyboardArrowDown, "Move down")
-                                }
-                            }
-                        },
-                    )
+                    ReorderableItem(reorderState, key = cat.id) { dragging ->
+                        val elevation by animateDpAsState(if (dragging) 6.dp else 0.dp, label = "drag")
+                        ListItem(
+                            modifier = Modifier
+                                .clickable { editing = cat }
+                                .semantics {
+                                    customActions = buildList {
+                                        if (index > 0) add(
+                                            CustomAccessibilityAction("Move up") { vm.reorder(shown.moved(index, index - 1)); true },
+                                        )
+                                        if (index < shown.lastIndex) add(
+                                            CustomAccessibilityAction("Move down") { vm.reorder(shown.moved(index, index + 1)); true },
+                                        )
+                                    }
+                                },
+                            leadingContent = { CategoryAvatar(cat) },
+                            headlineContent = { Text(cat.name) },
+                            trailingContent = {
+                                // Screen readers reorder through the row's custom actions instead.
+                                Box(
+                                    Modifier
+                                        .size(48.dp)
+                                        .draggableHandle(onDragStopped = { dragOrder?.let { vm.reorder(it) } }),
+                                    contentAlignment = Alignment.Center,
+                                ) { Icon(Icons.Rounded.DragHandle, contentDescription = null) }
+                            },
+                            tonalElevation = elevation,
+                            shadowElevation = elevation,
+                        )
+                    }
                 }
             }
         }
@@ -194,12 +231,14 @@ private fun CategoryDialog(
                     userScrollEnabled = false,
                     modifier = Modifier.height(72.dp),
                 ) {
-                    items(CategoryIcons.palette) { c ->
+                    itemsIndexed(CategoryIcons.palette) { i, c ->
                         Box(
                             Modifier
                                 .aspectRatio(1f)
-                                .background(Color(c), CircleShape)
-                                .clickable { color = c },
+                                .clip(CircleShape)
+                                .background(Color(c))
+                                .selectable(selected = c == color, role = Role.RadioButton) { color = c }
+                                .semantics { contentDescription = "Color ${i + 1} of ${CategoryIcons.palette.size}" },
                             contentAlignment = Alignment.Center,
                         ) {
                             if (c == color) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
@@ -220,12 +259,13 @@ private fun CategoryDialog(
                         Box(
                             Modifier
                                 .aspectRatio(1f)
+                                .clip(CircleShape)
                                 .background(
                                     if (selected) Color(color).copy(alpha = 0.2f) else Color.Transparent,
                                     CircleShape,
                                 )
                                 .then(if (selected) Modifier.border(2.dp, Color(color), CircleShape) else Modifier)
-                                .clickable { icon = key },
+                                .selectable(selected = selected, role = Role.RadioButton) { icon = key },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -245,15 +285,13 @@ private fun CategoryDialog(
             ) { Text("Save") }
         },
         dismissButton = {
-            Column(horizontalAlignment = Alignment.End) {
-                androidx.compose.foundation.layout.Row {
-                    if (onDelete != null) {
-                        TextButton(onClick = { confirmDelete = true }) {
-                            Text("Delete", color = MaterialTheme.colorScheme.error)
-                        }
+            Row {
+                if (onDelete != null) {
+                    TextButton(onClick = { confirmDelete = true }) {
+                        Text("Delete", color = MaterialTheme.colorScheme.error)
                     }
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
                 }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         },
     )

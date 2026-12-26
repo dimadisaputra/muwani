@@ -9,9 +9,11 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.muwani.app.data.AppDatabase
 import com.muwani.app.data.BackupException
+import com.muwani.app.data.BackupFile
 import com.muwani.app.data.MIGRATION_1_2
 import com.muwani.app.data.MIGRATION_2_3
 import com.muwani.app.data.MIGRATION_3_4
+import com.muwani.app.data.MIGRATION_4_5
 import com.muwani.app.data.TxType
 import com.muwani.app.data.Txn
 import com.muwani.app.ui.edit.EditViewModel
@@ -81,7 +83,7 @@ class QuantityTest {
         }
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, "migration-v2.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
         try {
             val row = db.txnDao().get(1L)!!
@@ -139,12 +141,12 @@ class QuantityTest {
         assertEquals(900L, migrated.amount)
 
         // Files claiming a newer format are still refused.
-        val future = File(app.cacheDir, "qty-backup-v4.json").apply {
-            writeText("""{"app":"muwani","version":4,"exportedAt":0,"currency":"USD","categories":[],"transactions":[]}""")
+        val future = File(app.cacheDir, "qty-backup-future.json").apply {
+            writeText("""{"app":"muwani","version":${BackupFile.VERSION + 1},"exportedAt":0,"currency":"USD","categories":[],"transactions":[]}""")
         }
         try {
             c.backup.read(Uri.fromFile(future))
-            fail("version 4 should be rejected")
+            fail("a newer version should be rejected")
         } catch (_: BackupException) {
         }
     }

@@ -12,6 +12,7 @@ import com.muwani.app.data.AppDatabase
 import com.muwani.app.data.MIGRATION_1_2
 import com.muwani.app.data.MIGRATION_2_3
 import com.muwani.app.data.MIGRATION_3_4
+import com.muwani.app.data.MIGRATION_4_5
 import com.muwani.app.data.TxType
 import com.muwani.app.data.Txn
 import kotlinx.coroutines.Dispatchers
@@ -87,7 +88,7 @@ class AccountsTest {
         }
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, "migration-v3.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
         try {
             val expected = Txn(
@@ -125,6 +126,31 @@ class AccountsTest {
         assertEquals(-2500L, card.net)
         assertEquals(2500L, card.debt)
         assertEquals(0L, balances.first { it.account.id == cash.id }.balance)
+    }
+
+    @Test fun payment_lowers_both_accounts_and_survives_backup() = runBlocking {
+        c.accounts.upsert(Account(name = "Visa", kind = AccountKind.CREDIT_CARD, openingBalance = 10_000))
+        val cardId = c.accounts.all().first { it.name == "Visa" }.id
+        c.txns.upsert(Txn(amount = 4_000, type = TxType.TRANSFER, categoryId = null, note = "", timestamp = 1, accountId = 1, toAccountId = cardId))
+        suspend fun check() {
+            val b = c.accounts.observeBalances().first().associateBy { it.account.id }
+            assertEquals(6_000L, b[cardId]!!.debt)
+            assertEquals(-4_000L, b[1L]!!.balance)
+            assertEquals(0L, c.txns.observeBalance().first())
+            assertEquals(4_000L, c.txns.observeForAccount(cardId).first().single().signedFor(cardId))
+            assertEquals(-4_000L, c.txns.observeForAccount(1).first().single().signedFor(1))
+        }
+        check()
+        val file = File(app.cacheDir, "payment.json")
+        c.backup.exportJson(Uri.fromFile(file), "USD")
+        c.txns.clear()
+        c.accounts.clear()
+        c.backup.restore(c.backup.read(Uri.fromFile(file)))
+        check()
+
+        // Deleting the card must not give the bank its money back.
+        c.accounts.delete(c.accounts.get(cardId)!!)
+        assertEquals(-4_000L, c.accounts.observeBalances().first().single().balance)
     }
 
     @Test fun backup_round_trips_accounts_and_backfills_old_files() = runBlocking {

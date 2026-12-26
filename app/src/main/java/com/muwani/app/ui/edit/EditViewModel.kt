@@ -32,6 +32,10 @@ data class EditForm(
     val qtyRaw: String = "1",
     val categoryId: Long? = null,
     val accountId: Long? = null,
+    /** The card being paid, for [TxType.TRANSFER]. */
+    val toAccountId: Long? = null,
+    /** What is owed on that card; a payment can't exceed it. */
+    val maxAmount: Long? = null,
     val note: String = "",
     val date: LocalDate = LocalDate.now(),
     val time: LocalTime? = null,
@@ -41,11 +45,17 @@ data class EditForm(
 
     /** Blank or unparsable input behaves as a single unit. */
     val qty get() = (qtyRaw.toIntOrNull() ?: 1).coerceAtLeast(1)
-    val canSave get() = (AmountInput.toMinor(amountRaw) ?: 0) * qty > 0
+    val total get() = (AmountInput.toMinor(amountRaw) ?: 0) * qty
+    val isPayment get() = type == TxType.TRANSFER
+    val overpaid get() = maxAmount != null && total > maxAmount
+    val canSave get() = total > 0 && !overpaid && (!isPayment || accountId != null)
 }
 
 class EditViewModel(private val c: AppContainer, handle: SavedStateHandle) : ViewModel() {
     private val txnId: Long = handle.get<Long>("id") ?: 0L
+
+    /** Set when opened from a card's "Pay debt" button. */
+    private val payTo: Long = handle.get<Long>("payTo") ?: 0L
 
     private val _form = MutableStateFlow(EditForm(id = txnId))
     val form: StateFlow<EditForm> = _form.asStateFlow()
@@ -72,16 +82,37 @@ class EditViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
                     qtyRaw = existing.quantity.toString(),
                     categoryId = existing.categoryId,
                     accountId = existing.accountId,
+                    toAccountId = existing.toAccountId,
+                    // This payment is already taken off the debt, so add it back.
+                    maxAmount = existing.toAccountId?.let { owed(it, money, existing.amount) },
                     note = existing.note,
                     date = dt.toLocalDate(),
                     time = dt.toLocalTime(),
                     loaded = true,
                 )
+            } else if (payTo != 0L) {
+                val debt = owed(payTo, money)
+                _form.value = EditForm(
+                    type = TxType.TRANSFER,
+                    amountRaw = money.toRaw(debt),
+                    accountId = c.accounts.all().firstOrNull { !it.isLiability }?.id,
+                    toAccountId = payTo,
+                    maxAmount = debt,
+                    loaded = true,
+                )
             } else {
-                val first = c.categories.all().firstOrNull { it.type == TxType.EXPENSE }
-                _form.update { it.copy(id = 0, categoryId = first?.id, accountId = c.accounts.all().firstOrNull()?.id, loaded = true) }
+                val first = c.categories.all().filter { it.type == TxType.EXPENSE }.minByOrNull { it.position }
+                val account = c.txns.lastUsedAccountId() ?: c.accounts.all().firstOrNull()?.id
+                _form.update { it.copy(id = 0, categoryId = first?.id, accountId = account, loaded = true) }
             }
         }
+    }
+
+    /** Debt on a card, not counting [paid], rounded the way the amount field shows it. */
+    private suspend fun owed(cardId: Long, money: MoneyFormatter, paid: Long = 0): Long {
+        val card = c.accounts.observeBalances().first().find { it.account.id == cardId } ?: return paid
+        val debt = (card.account.openingBalance - card.net + paid).coerceAtLeast(paid)
+        return AmountInput.toMinor(money.toRaw(debt)) ?: 0L
     }
 
     fun setType(type: TxType) = _form.update { f ->
@@ -103,6 +134,7 @@ class EditViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
 
     fun save(onDone: () -> Unit) {
         val f = _form.value
+        if (!f.canSave) return
         val unitPrice = AmountInput.toMinor(f.amountRaw) ?: return
         val qty = f.qty
         val amount = unitPrice * qty
@@ -122,6 +154,7 @@ class EditViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
                     timestamp = ts,
                     quantity = qty,
                     accountId = f.accountId,
+                    toAccountId = f.toAccountId,
                 ),
             )
             onDone()

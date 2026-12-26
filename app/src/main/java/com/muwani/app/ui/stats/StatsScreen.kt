@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muwani.app.data.Category
 import com.muwani.app.data.TxType
@@ -72,11 +74,11 @@ fun StatsScreen(onOpenCategory: (Category?, YearMonth, TxType) -> Unit) {
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
                 ) {
-                    TxType.entries.forEachIndexed { i, t ->
+                    TxType.categorized.forEachIndexed { i, t ->
                         SegmentedButton(
                             selected = state.type == t,
                             onClick = { vm.setType(t) },
-                            shape = SegmentedButtonDefaults.itemShape(i, TxType.entries.size),
+                            shape = SegmentedButtonDefaults.itemShape(i, TxType.categorized.size),
                         ) { Text(if (t == TxType.EXPENSE) "Expense" else "Income") }
                     }
                 }
@@ -152,7 +154,7 @@ private fun Donut(state: StatsState, money: MoneyFormatter) {
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
                 modifier = Modifier.width(140.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )

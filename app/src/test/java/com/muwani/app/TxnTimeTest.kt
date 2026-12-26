@@ -3,6 +3,9 @@ package com.muwani.app
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import com.muwani.app.data.Txn
+import com.muwani.app.data.Account
+import com.muwani.app.data.AccountKind
+import com.muwani.app.data.TxType
 import com.muwani.app.ui.edit.EditViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -61,6 +64,16 @@ class TxnTimeTest {
             row.timestamp,
         )
         assertEquals(1250L, row.amount)
+    }
+
+    @Test fun new_entry_starts_on_the_last_used_account() = runBlocking {
+        c.accounts.upsert(Account(name = "Visa", kind = AccountKind.CREDIT_CARD))
+        val visa = c.accounts.all().first { it.name == "Visa" }.id
+        c.txns.upsert(Txn(amount = 1, type = TxType.EXPENSE, categoryId = null, note = "", timestamp = 1, accountId = 1))
+        c.txns.upsert(Txn(amount = 1, type = TxType.EXPENSE, categoryId = null, note = "", timestamp = 0, accountId = visa))
+        // Paying a debt is not a choice of everyday account.
+        c.txns.upsert(Txn(amount = 1, type = TxType.TRANSFER, categoryId = null, note = "", timestamp = 2, accountId = 1, toAccountId = visa))
+        assertEquals(visa, c.txns.lastUsedAccountId())
     }
 
     @Test fun unpicked_time_falls_back_to_now() = runBlocking {
