@@ -46,6 +46,8 @@ data class Txn(
     val note: String,
     /** Epoch millis. */
     val timestamp: Long,
+    /** How many units this covers; [amount] is already the total, so unit price is amount / quantity. */
+    val quantity: Int = 1,
 )
 
 data class TxnWithCategory(

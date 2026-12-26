@@ -146,48 +146,70 @@ fun EditScreen(onClose: () -> Unit, onManageCategories: () -> Unit) {
 
             Spacer(Modifier.height(28.dp))
             val amountColor = if (form.type == TxType.INCOME) LocalMoneyColors.current.income else MaterialTheme.colorScheme.onSurface
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    money.symbol,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        money.symbol,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    BasicTextField(
+                        value = form.amountRaw,
+                        onValueChange = { vm.setAmount(AmountInput.sanitize(it, money.fractionDigits)) },
+                        textStyle = MaterialTheme.typography.displayMedium.copy(
+                            color = amountColor,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Start,
+                        ),
+                        singleLine = true,
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        visualTransformation = grouping,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (money.fractionDigits > 0) KeyboardType.Decimal else KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .width(IntrinsicSize.Min)
+                            .focusRequester(focus),
+                        decorationBox = { inner ->
+                            if (form.amountRaw.isEmpty()) {
+                                Text(
+                                    "0",
+                                    style = MaterialTheme.typography.displayMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                )
+                            }
+                            inner()
+                        },
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
-                BasicTextField(
-                    value = form.amountRaw,
-                    onValueChange = { vm.setAmount(AmountInput.sanitize(it, money.fractionDigits)) },
-                    textStyle = MaterialTheme.typography.displayMedium.copy(
-                        color = amountColor,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Start,
-                    ),
+                OutlinedTextField(
+                    value = form.qtyRaw,
+                    onValueChange = vm::setQty,
+                    label = { Text("Qty") },
                     singleLine = true,
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    visualTransformation = grouping,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = if (money.fractionDigits > 0) KeyboardType.Decimal else KeyboardType.Number,
-                        imeAction = ImeAction.Done,
-                    ),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .width(IntrinsicSize.Min)
-                        .focusRequester(focus),
-                    decorationBox = { inner ->
-                        if (form.amountRaw.isEmpty()) {
-                            Text(
-                                "0",
-                                style = MaterialTheme.typography.displayMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                            )
-                        }
-                        inner()
-                    },
+                    modifier = Modifier.width(88.dp),
+                    shape = MaterialTheme.shapes.large,
+                )
+            }
+            if (form.qty > 1) {
+                Text(
+                    "Total " + money.format((AmountInput.toMinor(form.amountRaw) ?: 0) * form.qty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             Spacer(Modifier.height(28.dp))

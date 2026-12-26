@@ -23,7 +23,7 @@ data class BackupFile(
 ) {
     companion object {
         const val APP_ID = "muwani"
-        const val VERSION = 1
+        const val VERSION = 2
     }
 }
 
@@ -39,6 +39,8 @@ data class TxnDto(
     val categoryId: Long? = null,
     val note: String = "",
     val timestamp: Long,
+    /** Units covered by [amount]; older backups predate this and mean 1. */
+    val quantity: Int = 1,
 )
 
 class BackupException(message: String) : Exception(message)
@@ -61,7 +63,7 @@ class BackupManager(
             exportedAt = System.currentTimeMillis(),
             currency = currency,
             categories = categories.map { CategoryDto(it.id, it.name, it.type.name, it.icon, it.color, it.position) },
-            transactions = txns.map { TxnDto(it.id, it.amount, it.type.name, it.categoryId, it.note, it.timestamp) },
+            transactions = txns.map { TxnDto(it.id, it.amount, it.type.name, it.categoryId, it.note, it.timestamp, it.quantity) },
         )
         write(uri, json.encodeToString(BackupFile.serializer(), backup))
         txns.size
@@ -97,7 +99,7 @@ class BackupManager(
         val categoryIds = backup.categories.map { it.id }.toSet()
         if (categoryIds.size != backup.categories.size) throw BackupException("Backup has duplicate categories")
         if (backup.transactions.map { it.id }.toSet().size != backup.transactions.size) throw BackupException("Backup has duplicate transactions")
-        if (backup.categories.any { it.type !in types } || backup.transactions.any { it.type !in types || it.amount < 0 }) {
+        if (backup.categories.any { it.type !in types } || backup.transactions.any { it.type !in types || it.amount < 0 || it.quantity < 1 }) {
             throw BackupException("Backup contains invalid data")
         }
         backup
@@ -120,6 +122,7 @@ class BackupManager(
                         categoryId = it.categoryId?.takeIf { id -> id in categoryIds },
                         note = it.note,
                         timestamp = it.timestamp,
+                        quantity = it.quantity.coerceAtLeast(1),
                     )
                 },
             )

@@ -9,6 +9,7 @@ import com.muwani.app.data.AppDatabase
 import com.muwani.app.data.Category
 import com.muwani.app.data.DefaultCategories
 import com.muwani.app.data.MIGRATION_1_2
+import com.muwani.app.data.MIGRATION_2_3
 import com.muwani.app.data.TxType
 import com.muwani.app.ui.categories.CategoriesViewModel
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +71,7 @@ class CategoryOrderTest {
         }
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, "migration-v1.db")
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
         try {
             val byId = db.categoryDao().all()

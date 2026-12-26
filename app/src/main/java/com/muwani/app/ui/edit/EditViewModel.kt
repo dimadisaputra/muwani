@@ -28,6 +28,7 @@ data class EditForm(
     val id: Long = 0,
     val type: TxType = TxType.EXPENSE,
     val amountRaw: String = "",
+    val qtyRaw: String = "1",
     val categoryId: Long? = null,
     val note: String = "",
     val date: LocalDate = LocalDate.now(),
@@ -35,7 +36,10 @@ data class EditForm(
     val loaded: Boolean = false,
 ) {
     val isNew get() = id == 0L
-    val canSave get() = (AmountInput.toMinor(amountRaw) ?: 0) > 0
+
+    /** Blank or unparsable input behaves as a single unit. */
+    val qty get() = (qtyRaw.toIntOrNull() ?: 1).coerceAtLeast(1)
+    val canSave get() = (AmountInput.toMinor(amountRaw) ?: 0) * qty > 0
 }
 
 class EditViewModel(private val c: AppContainer, handle: SavedStateHandle) : ViewModel() {
@@ -59,7 +63,8 @@ class EditViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
                 _form.value = EditForm(
                     id = existing.id,
                     type = existing.type,
-                    amountRaw = money.toRaw(existing.amount),
+                    amountRaw = money.toRaw(existing.amount / existing.quantity.coerceAtLeast(1)),
+                    qtyRaw = existing.quantity.toString(),
                     categoryId = existing.categoryId,
                     note = existing.note,
                     date = dt.toLocalDate(),
@@ -80,6 +85,10 @@ class EditViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
     }
 
     fun setAmount(raw: String) = _form.update { it.copy(amountRaw = raw) }
+
+    /** Digits only, at most 4, no leading zeros; empty means one unit. */
+    fun setQty(raw: String) = _form.update { it.copy(qtyRaw = raw.filter { ch -> ch.isDigit() }.take(4).trimStart('0')) }
+
     fun setCategory(id: Long) = _form.update { it.copy(categoryId = id) }
     fun setNote(note: String) = _form.update { it.copy(note = note) }
     fun setDate(date: LocalDate) = _form.update { it.copy(date = date) }
@@ -87,14 +96,26 @@ class EditViewModel(private val c: AppContainer, handle: SavedStateHandle) : Vie
 
     fun save(onDone: () -> Unit) {
         val f = _form.value
-        val amount = AmountInput.toMinor(f.amountRaw) ?: return
+        val unitPrice = AmountInput.toMinor(f.amountRaw) ?: return
+        val qty = f.qty
+        val amount = unitPrice * qty
         if (amount <= 0) return
         val zone = ZoneId.systemDefault()
         // New entries take the current time of day so same-day items stay in entry order.
         val time = f.time ?: LocalTime.now()
         val ts = f.date.atTime(time).atZone(zone).toInstant().toEpochMilli()
         viewModelScope.launch {
-            c.txns.upsert(Txn(id = f.id, amount = amount, type = f.type, categoryId = f.categoryId, note = f.note.trim(), timestamp = ts))
+            c.txns.upsert(
+                Txn(
+                    id = f.id,
+                    amount = amount,
+                    type = f.type,
+                    categoryId = f.categoryId,
+                    note = f.note.trim(),
+                    timestamp = ts,
+                    quantity = qty,
+                ),
+            )
             onDone()
         }
     }
