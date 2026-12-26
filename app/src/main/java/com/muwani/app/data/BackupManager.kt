@@ -28,7 +28,7 @@ data class BackupFile(
 }
 
 @Serializable
-data class CategoryDto(val id: Long, val name: String, val type: String, val icon: String, val color: Long)
+data class CategoryDto(val id: Long, val name: String, val type: String, val icon: String, val color: Long, val position: Int = 0)
 
 @Serializable
 data class TxnDto(
@@ -60,7 +60,7 @@ class BackupManager(
         val backup = BackupFile(
             exportedAt = System.currentTimeMillis(),
             currency = currency,
-            categories = categories.map { CategoryDto(it.id, it.name, it.type.name, it.icon, it.color) },
+            categories = categories.map { CategoryDto(it.id, it.name, it.type.name, it.icon, it.color, it.position) },
             transactions = txns.map { TxnDto(it.id, it.amount, it.type.name, it.categoryId, it.note, it.timestamp) },
         )
         write(uri, json.encodeToString(BackupFile.serializer(), backup))
@@ -109,7 +109,7 @@ class BackupManager(
         db.withTransaction {
             db.txnDao().clear()
             db.categoryDao().clear()
-            db.categoryDao().insertAll(backup.categories.map { Category(it.id, it.name, TxType.valueOf(it.type), it.icon, it.color) })
+            db.categoryDao().insertAll(backup.categories.map { Category(it.id, it.name, TxType.valueOf(it.type), it.icon, it.color, it.position) })
             db.txnDao().insertAll(
                 backup.transactions.map {
                     Txn(

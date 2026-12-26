@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,12 +19,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -67,6 +70,18 @@ class CategoriesViewModel(private val c: AppContainer) : ViewModel() {
     val categories = c.categories.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     fun save(cat: Category) = viewModelScope.launch { c.categories.upsert(cat) }
     fun delete(cat: Category) = viewModelScope.launch { c.categories.delete(cat) }
+    fun moveUp(cat: Category) = move(cat, -1)
+    fun moveDown(cat: Category) = move(cat, +1)
+
+    /** Swaps [cat] with its neighbour inside its own type, then renumbers that type 0..n-1. */
+    private fun move(cat: Category, delta: Int) {
+        val list = categories.value.filter { it.type == cat.type }
+        val i = list.indexOfFirst { it.id == cat.id }
+        val j = i + delta
+        if (i < 0 || j !in list.indices) return
+        val next = list.toMutableList().apply { set(i, list[j]); set(j, list[i]) }
+        viewModelScope.launch { c.categories.updateAll(next.mapIndexed { idx, it -> it.copy(position = idx) }) }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,12 +111,23 @@ fun CategoriesScreen(onBack: () -> Unit) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Expense") })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Income") })
             }
+            val shown = all.filter { it.type == type }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
-                items(all.filter { it.type == type }, key = { it.id }) { cat ->
+                itemsIndexed(shown, key = { _, c -> c.id }) { index, cat ->
                     ListItem(
                         modifier = Modifier.clickable { editing = cat },
                         leadingContent = { CategoryAvatar(cat) },
                         headlineContent = { Text(cat.name) },
+                        trailingContent = {
+                            Row {
+                                IconButton(onClick = { vm.moveUp(cat) }, enabled = index > 0) {
+                                    Icon(Icons.Rounded.KeyboardArrowUp, "Move up")
+                                }
+                                IconButton(onClick = { vm.moveDown(cat) }, enabled = index < shown.lastIndex) {
+                                    Icon(Icons.Rounded.KeyboardArrowDown, "Move down")
+                                }
+                            }
+                        },
                     )
                 }
             }

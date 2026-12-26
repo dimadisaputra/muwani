@@ -18,6 +18,8 @@ data class Category(
     val icon: String,
     /** ARGB color. */
     val color: Long,
+    /** Sort order within [type]; lower first. */
+    val position: Int = 0,
 )
 
 /**

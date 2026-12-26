@@ -6,9 +6,10 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Category::class, Txn::class], version = 1, exportSchema = true)
+@Database(entities = [Category::class, Txn::class], version = 2, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun txnDao(): TxnDao
     abstract fun categoryDao(): CategoryDao
@@ -16,22 +17,32 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "muwani.db")
+                .addMigrations(MIGRATION_1_2)
                 .addCallback(SeedCallback)
                 .build()
     }
 
     private object SeedCallback : Callback() {
         override fun onCreate(db: SupportSQLiteDatabase) {
-            DefaultCategories.all.forEach { c ->
+            DefaultCategories.all.forEachIndexed { i, c ->
                 val values = ContentValues().apply {
                     put("name", c.name)
                     put("type", c.type.name)
                     put("icon", c.icon)
                     put("color", c.color)
+                    put("position", i)
                 }
                 db.insert("categories", SQLiteDatabase.CONFLICT_NONE, values)
             }
         }
+    }
+}
+
+/** Adds [Category.position]; existing rows keep their id order. */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE categories ADD COLUMN position INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("UPDATE categories SET position = id")
     }
 }
 

@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -51,7 +52,7 @@ interface TxnDao {
 
 @Dao
 interface CategoryDao {
-    @Query("SELECT * FROM categories ORDER BY type ASC, id ASC")
+    @Query("SELECT * FROM categories ORDER BY type ASC, position ASC")
     fun observeAll(): Flow<List<Category>>
 
     @Query("SELECT * FROM categories ORDER BY id ASC")
@@ -68,6 +69,10 @@ interface CategoryDao {
 
     @Insert
     suspend fun insertAll(items: List<Category>)
+
+    /** Multi-row update in one transaction. */
+    @Update
+    suspend fun updateAll(items: List<Category>)
 
     @Query("DELETE FROM categories")
     suspend fun clear()
