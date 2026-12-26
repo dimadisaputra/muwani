@@ -8,14 +8,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Download
@@ -31,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -50,6 +54,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -66,7 +71,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onCategories: () -> Unit) {
+fun SettingsScreen(onCategories: () -> Unit, onAccounts: () -> Unit) {
     val vm = appViewModel { c, _ -> SettingsViewModel(c) }
     val settings by vm.settings.collectAsStateWithLifecycle()
     val pending by vm.pendingImport.collectAsStateWithLifecycle()
@@ -106,6 +111,7 @@ fun SettingsScreen(onCategories: () -> Unit) {
                 showCurrency = true
             }
             Item(Icons.Rounded.Category, "Categories", "Add, rename or recolor", onCategories)
+            Item(Icons.Rounded.AccountBalanceWallet, "Accounts", "Cash, bank, cards and their balances", onAccounts)
 
             Section("Appearance")
             Item(Icons.Rounded.DarkMode, "Theme", themeLabel(settings.themeMode)) { showTheme = true }
@@ -235,6 +241,9 @@ private fun CurrencyDialog(selected: String, onPick: (String) -> Unit, onDismiss
             it.currencyCode.contains(q, true) || it.getDisplayName(Locale.getDefault()).contains(q, true) || it.symbol.contains(q, true)
         }
     }
+    // Open at the current currency; a search starts from its first match.
+    val listState = rememberLazyListState(all.indexOfFirst { it.currencyCode == selected }.coerceAtLeast(0))
+    LaunchedEffect(query) { if (query.isNotEmpty()) listState.scrollToItem(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Currency") },
@@ -248,13 +257,14 @@ private fun CurrencyDialog(selected: String, onPick: (String) -> Unit, onDismiss
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                LazyColumn(state = listState, modifier = Modifier.padding(top = 8.dp).height(360.dp)) {
                     items(filtered, key = { it.currencyCode }) { c ->
                         ListItem(
                             modifier = Modifier.clickable { onPick(c.currencyCode) },
                             headlineContent = { Text(c.getDisplayName(Locale.getDefault())) },
                             supportingContent = { Text("${c.currencyCode} · ${c.symbol}") },
                             trailingContent = { RadioButton(selected = c.currencyCode == selected, onClick = null) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         )
                         HorizontalDivider()
                     }

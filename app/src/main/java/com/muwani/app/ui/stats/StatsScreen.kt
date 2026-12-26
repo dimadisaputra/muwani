@@ -3,6 +3,7 @@ package com.muwani.app.ui.stats
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +42,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.muwani.app.data.Category
 import com.muwani.app.data.TxType
 import com.muwani.app.ui.appViewModel
 import com.muwani.app.ui.components.CategoryAvatar
@@ -48,11 +52,12 @@ import com.muwani.app.ui.components.MoneyFormatter
 import com.muwani.app.ui.components.MonthSwitcher
 import com.muwani.app.ui.components.UncategorizedColor
 import com.muwani.app.ui.components.rememberMoneyFormatter
+import java.time.YearMonth
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen() {
+fun StatsScreen(onOpenCategory: (Category?, YearMonth, TxType) -> Unit) {
     val vm = appViewModel { c, _ -> StatsViewModel(c) }
     val state by vm.state.collectAsStateWithLifecycle()
     val money = rememberMoneyFormatter(state.currency)
@@ -69,11 +74,11 @@ fun StatsScreen() {
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
                 ) {
-                    TxType.entries.forEachIndexed { i, t ->
+                    TxType.categorized.forEachIndexed { i, t ->
                         SegmentedButton(
                             selected = state.type == t,
                             onClick = { vm.setType(t) },
-                            shape = SegmentedButtonDefaults.itemShape(i, TxType.entries.size),
+                            shape = SegmentedButtonDefaults.itemShape(i, TxType.categorized.size),
                         ) { Text(if (t == TxType.EXPENSE) "Expense" else "Income") }
                     }
                 }
@@ -93,7 +98,9 @@ fun StatsScreen() {
                     )
                 }
             }
-            items(state.slices, key = { it.category?.id ?: -1L }) { slice -> SliceRow(slice, money) }
+            items(state.slices, key = { it.category?.id ?: -1L }) { slice ->
+                SliceRow(slice, money, onClick = { onOpenCategory(slice.category, state.month, state.type) })
+            }
         }
     }
 }
@@ -147,7 +154,7 @@ private fun Donut(state: StatsState, money: MoneyFormatter) {
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
                 modifier = Modifier.width(140.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
@@ -156,11 +163,12 @@ private fun Donut(state: StatsState, money: MoneyFormatter) {
 }
 
 @Composable
-private fun SliceRow(slice: Slice, money: MoneyFormatter) {
+private fun SliceRow(slice: Slice, money: MoneyFormatter, onClick: () -> Unit) {
     val color = slice.category?.let { Color(it.color) } ?: UncategorizedColor
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

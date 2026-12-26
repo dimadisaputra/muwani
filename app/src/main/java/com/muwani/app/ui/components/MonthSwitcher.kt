@@ -1,6 +1,10 @@
 package com.muwani.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -42,7 +46,10 @@ fun MonthSwitcher(
             targetState = month,
             transitionSpec = {
                 val dir = if (targetState > initialState) 1 else -1
-                slideInHorizontally { it / 3 * dir } togetherWith slideOutHorizontally { -it / 3 * dir }
+                // The old name is gone before the new one shows, so the two never overlap.
+                val enter = slideInHorizontally(tween(150, delayMillis = 90)) { it / 3 * dir } + fadeIn(tween(150, delayMillis = 90))
+                val exit = slideOutHorizontally(tween(90)) { -it / 3 * dir } + fadeOut(tween(90))
+                enter togetherWith exit using SizeTransform(clip = false)
             },
             label = "month",
         ) { m ->

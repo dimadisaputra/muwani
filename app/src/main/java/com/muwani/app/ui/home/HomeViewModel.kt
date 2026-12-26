@@ -2,11 +2,13 @@ package com.muwani.app.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.muwani.app.data.AccountBalance
 import com.muwani.app.data.AppContainer
 import com.muwani.app.data.AppSettings
 import com.muwani.app.data.TxType
 import com.muwani.app.data.Txn
-import com.muwani.app.data.TxnWithCategory
+import com.muwani.app.ui.components.DayGroup
+import com.muwani.app.ui.components.byDay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -15,11 +17,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
-
-data class DayGroup(val date: LocalDate, val items: List<TxnWithCategory>, val net: Long)
 
 data class HomeState(
     val month: YearMonth = YearMonth.now(),
@@ -27,6 +26,8 @@ data class HomeState(
     val income: Long = 0,
     val expense: Long = 0,
     val days: List<DayGroup> = emptyList(),
+    val accounts: List<AccountBalance> = emptyList(),
+    val debt: Long = 0,
     val currency: String = AppSettings().currencyCode,
     val loading: Boolean = true,
 )
@@ -44,16 +45,23 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
         c.txns.observeRange(start, end)
     }
 
-    val state: StateFlow<HomeState> = combine(month, monthTxns, c.txns.observeBalance(), c.settings.settings) { m, list, bal, s ->
-        val zone = ZoneId.systemDefault()
-        val days = list.groupBy { java.time.Instant.ofEpochMilli(it.txn.timestamp).atZone(zone).toLocalDate() }
-            .map { (d, items) -> DayGroup(d, items, items.sumOf { it.signedAmount }) }
+    val state: StateFlow<HomeState> = combine(
+        month,
+        monthTxns,
+        c.txns.observeBalance(),
+        c.accounts.observeBalances(),
+        c.settings.settings,
+    ) { m, list, bal, accounts, s ->
         HomeState(
             month = m,
-            balance = bal,
+            // Money actually held: card spending only lowers this once the debt is paid.
+            // With no accounts at all, fall back to income minus expense.
+            balance = if (accounts.isEmpty()) bal else accounts.filter { !it.account.isLiability }.sumOf { it.balance },
             income = list.filter { it.txn.type == TxType.INCOME }.sumOf { it.txn.amount },
             expense = list.filter { it.txn.type == TxType.EXPENSE }.sumOf { it.txn.amount },
-            days = days,
+            days = list.byDay(),
+            accounts = accounts,
+            debt = accounts.sumOf { it.debt },
             currency = s.currencyCode,
             loading = false,
         )

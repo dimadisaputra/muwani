@@ -15,8 +15,8 @@ android {
         applicationId = "com.muwani.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.1.1"
     }
 
     buildTypes {
@@ -38,6 +38,11 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+    }
+    lint {
+        // This detector crashes lint in AGP 8.7 with current androidx.lifecycle. The app has no LiveData;
+        // drop this when AGP is upgraded.
+        disable += "NullSafeMutableLiveData"
     }
     buildFeatures {
         compose = true
@@ -65,6 +70,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.reorderable)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 

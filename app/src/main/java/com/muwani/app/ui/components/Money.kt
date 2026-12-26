@@ -32,6 +32,9 @@ class MoneyFormatter(currencyCode: String) {
     /** [minor] is in hundredths. */
     fun format(minor: Long): String = format.format(BigDecimal.valueOf(minor, 2))
 
+    /** Plain amount, with the app's minus sign when negative. */
+    fun formatBalance(minor: Long): String = if (minor < 0) "−" + format(-minor) else format(minor)
+
     fun formatSigned(minor: Long): String = when {
         minor > 0 -> "+" + format(minor)
         minor < 0 -> "−" + format(-minor)
